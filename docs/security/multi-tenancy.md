@@ -28,5 +28,12 @@ Route handlers declare permissions via `Depends(require_permission(Permission.<N
 - Passing a valid `membership_id` belonging to Organization A under Organization B's endpoint returns `404` even for Organization B's admin.
 
 ### 4. Evaluation of PostgreSQL Row-Level Security (RLS)
-- **Stage 1 Decision**: Application-layer `TenantContext` + tenant-scoped repositories + composite unique/FK constraints are the primary enforcement mechanism, verified by cross-tenant HTTP integration tests.
-- **Future Defense-in-Depth**: PostgreSQL RLS (`CREATE POLICY ... USING (organization_id = current_setting('app.current_org_id')::uuid)`) fits well as a Stage 2+ defense-in-depth layer once vehicle, device, and trip tables are introduced, using a non-superuser application DB role and `SET LOCAL app.current_org_id` per transaction inside `get_tenant_context`.
+- **Stage 1 Assessment & Decision**:
+  - In Stage 1, `users`, `organizations`, and `refresh_tokens` are cross-tenant identity tables (authentication runs before a tenant context is selected, and a single user may belong to multiple organizations). Only `organization_memberships` and `audit_logs` carry `organization_id`.
+  - PostgreSQL superusers and table owners bypass RLS by default. Enabling effective RLS requires splitting DB credentials into two roles: a migration/owner role (`fleetpilot`) and a restricted runtime application role (`fleetpilot_app` with `NOSUPERUSER NOBYPASSRLS`), plus setting transaction-local context variables (`SET LOCAL app.current_user_id`, `SET LOCAL app.current_org_id`, `SET LOCAL app.is_super_admin`) on every request session.
+  - Because no fleet domain tables (`vehicles`, `devices`, `trips`, `geofences`) exist yet in Stage 1, introducing dual DB roles and session-variable hooks now adds operational complexity without yet protecting fleet telemetry tables.
+- **Remaining Risk**: A future developer writing a raw SQL or repository query that omits `.where(Model.organization_id == tenant.organization.id)` would not be stopped at the database engine layer until RLS is enabled.
+- **Recommended Stage 2 Implementation Blueprint**:
+  1. Provision a dedicated `fleetpilot_app` role (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) with `SELECT, INSERT, UPDATE, DELETE` grants on application tables, while keeping `fleetpilot` exclusively for Alembic migrations (`MIGRATION_DATABASE_URL`).
+  2. In `get_tenant_context`, execute `SET LOCAL app.current_org_id = :org_id` and `SET LOCAL app.is_super_admin = :is_sa` inside the request transaction.
+  3. Enable `ALTER TABLE <tenant_table> ENABLE ROW LEVEL SECURITY; ALTER TABLE <tenant_table> FORCE ROW LEVEL SECURITY;` with policies requiring `organization_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid OR current_setting('app.is_super_admin', true) = 'true'` on every fleet domain table (`vehicles`, `drivers`, `devices`, `trips`, `geofences`, `alerts`, and `audit_logs`).

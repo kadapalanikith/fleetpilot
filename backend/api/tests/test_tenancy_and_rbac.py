@@ -2,6 +2,8 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.enums import OrganizationStatus
+from app.models.organization import Organization
 from app.models.user import User
 
 
@@ -294,3 +296,70 @@ async def test_role_based_access_control_enforcement(
     )
     assert sa_members.status_code == 200
     assert len(sa_members.json()) == 3
+
+
+async def test_suspended_membership_and_suspended_org_immediately_block_access(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    strong_password: str,
+) -> None:
+    admin = await _register_user(
+        client, full_name="Org Owner", email="owner@suspend.com", password=strong_password
+    )
+    member = await _register_user(
+        client, full_name="Fleet Member", email="member@suspend.com", password=strong_password
+    )
+
+    org = (
+        await client.post(
+            "/api/v1/organizations",
+            headers=_auth_header(admin["access_token"]),
+            json={"name": "Suspend Test Fleet", "slug": "suspend-test-fleet"},
+        )
+    ).json()
+
+    membership = (
+        await client.post(
+            f"/api/v1/organizations/{org['id']}/members",
+            headers=_auth_header(admin["access_token"]),
+            json={"email": member["email"], "role": "fleet_manager"},
+        )
+    ).json()
+
+    # Member initially has access
+    assert (
+        await client.get(
+            f"/api/v1/organizations/{org['id']}",
+            headers=_auth_header(member["access_token"]),
+        )
+    ).status_code == 200
+
+    # Admin suspends membership -> access immediately denied
+    suspend_res = await client.patch(
+        f"/api/v1/organizations/{org['id']}/members/{membership['id']}",
+        headers=_auth_header(admin["access_token"]),
+        json={"status": "suspended"},
+    )
+    assert suspend_res.status_code == 200
+    assert (
+        await client.get(
+            f"/api/v1/organizations/{org['id']}",
+            headers=_auth_header(member["access_token"]),
+        )
+    ).status_code == 403
+
+    # Suspending the organization blocks even its active org_admin
+    db_org = (
+        await db_session.execute(
+            select(Organization).where(Organization.slug == "suspend-test-fleet")
+        )
+    ).scalar_one()
+    db_org.status = OrganizationStatus.SUSPENDED
+    await db_session.commit()
+
+    blocked = await client.get(
+        f"/api/v1/organizations/{org['id']}",
+        headers=_auth_header(admin["access_token"]),
+    )
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "organization_inactive"

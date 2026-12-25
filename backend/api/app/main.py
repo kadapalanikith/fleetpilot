@@ -7,20 +7,35 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.health import router as health_router
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
-from app.core.database import close_database, get_engine
+from app.core.database import close_database, get_engine, get_session_factory
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.redis import close_redis, init_redis
+from app.integrations.traccar.client import TraccarClient
+from app.integrations.traccar.websocket import TraccarWebSocketListener
 from app.middleware.request_context import RequestContextMiddleware
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    settings = get_settings()
     get_engine()
     await init_redis()
+
+    traccar_listener: TraccarWebSocketListener | None = None
+    if settings.traccar_ws_enabled:
+        traccar_listener = TraccarWebSocketListener(
+            client=TraccarClient(),
+            session_factory=get_session_factory(),
+        )
+        traccar_listener.start()
+    app.state.traccar_listener = traccar_listener
+
     try:
         yield
     finally:
+        if traccar_listener is not None:
+            await traccar_listener.stop()
         await close_redis()
         await close_database()
 

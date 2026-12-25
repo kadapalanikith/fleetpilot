@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<properties>
+    <!-- Traccar v6 reads DATABASE_* and other settings from environment variables
+         when CONFIG_USE_ENVIRONMENT_VARIABLES=true. Keep secrets out of this file. -->
+    <entry key='web.port'>8082</entry>
+    <entry key='web.enable'>true</entry>
+    <entry key='geocoder.enable'>false</entry>
+    <entry key='logger.console'>true</entry>
+</properties>

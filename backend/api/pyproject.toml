@@ -9,12 +9,14 @@ dependencies = [
     "asyncpg>=0.30.0",
     "email-validator>=2.2.0",
     "fastapi>=0.115.6",
+    "httpx>=0.28.1",
     "pydantic>=2.10.4",
     "pydantic-settings>=2.7.0",
     "pyjwt>=2.10.1",
     "redis>=5.2.1",
     "sqlalchemy[asyncio]>=2.0.36",
     "uvicorn[standard]>=0.34.0",
+    "websockets>=14.0",
 ]
 
 [dependency-groups]

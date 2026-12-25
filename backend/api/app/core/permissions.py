@@ -9,6 +9,16 @@ class Permission(StrEnum):
     MEMBERS_READ = "members:read"
     MEMBERS_MANAGE = "members:manage"
     AUDIT_READ = "audit:read"
+    FLEET_READ = "fleet:read"
+    FLEET_MANAGE = "fleet:manage"
+    DEVICES_READ = "devices:read"
+    DEVICES_MANAGE = "devices:manage"
+    TRACKING_READ = "tracking:read"
+    TRIPS_READ = "trips:read"
+    GEOFENCES_READ = "geofences:read"
+    GEOFENCES_MANAGE = "geofences:manage"
+    ALERTS_READ = "alerts:read"
+    ALERTS_MANAGE = "alerts:manage"
     PLATFORM_ADMIN = "platform:admin"
 
 
@@ -20,17 +30,41 @@ ROLE_PERMISSIONS: dict[OrganizationRole, frozenset[Permission]] = {
             Permission.MEMBERS_READ,
             Permission.MEMBERS_MANAGE,
             Permission.AUDIT_READ,
+            Permission.FLEET_READ,
+            Permission.FLEET_MANAGE,
+            Permission.DEVICES_READ,
+            Permission.DEVICES_MANAGE,
+            Permission.TRACKING_READ,
+            Permission.TRIPS_READ,
+            Permission.GEOFENCES_READ,
+            Permission.GEOFENCES_MANAGE,
+            Permission.ALERTS_READ,
+            Permission.ALERTS_MANAGE,
         }
     ),
     OrganizationRole.FLEET_MANAGER: frozenset(
         {
             Permission.ORG_READ,
             Permission.MEMBERS_READ,
+            Permission.FLEET_READ,
+            Permission.FLEET_MANAGE,
+            Permission.DEVICES_READ,
+            Permission.DEVICES_MANAGE,
+            Permission.TRACKING_READ,
+            Permission.TRIPS_READ,
+            Permission.GEOFENCES_READ,
+            Permission.GEOFENCES_MANAGE,
+            Permission.ALERTS_READ,
+            Permission.ALERTS_MANAGE,
         }
     ),
     OrganizationRole.DRIVER: frozenset(
         {
             Permission.ORG_READ,
+            Permission.FLEET_READ,
+            Permission.TRACKING_READ,
+            Permission.TRIPS_READ,
+            Permission.ALERTS_READ,
         }
     ),
 }

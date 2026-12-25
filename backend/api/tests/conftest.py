@@ -1,10 +1,22 @@
 import os
+import subprocess
+import sys
+from pathlib import Path
 
-# Configure test environment before importing application modules
+# Configure test environment before importing application modules.
+# Runtime queries use restricted `fleetpilot_app` role (NOSUPERUSER NOBYPASSRLS)
+# so PostgreSQL Row-Level Security is exercised on every integration test.
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
+os.environ.setdefault("TRACCAR_WS_ENABLED", "false")
+os.environ.setdefault("TRACCAR_SYNC_ENABLED", "false")
+os.environ.setdefault("TRACCAR_BASE_URL", "http://127.0.0.1:8082")
 os.environ.setdefault(
     "DATABASE_URL",
+    "postgresql+asyncpg://fleetpilot_app:fleetpilot_app_dev_password@localhost:5432/fleetpilot_test",
+)
+os.environ.setdefault(
+    "MIGRATION_DATABASE_URL",
     "postgresql+asyncpg://fleetpilot:fleetpilot_dev_password@localhost:5432/fleetpilot_test",
 )
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/1")
@@ -19,10 +31,10 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import get_settings
-from app.core.database import Base, close_database, get_engine, get_session_factory
+from app.core.database import close_database, get_engine, get_session_factory
 from app.core.redis import close_redis, init_redis
 from app.main import create_app
 
@@ -30,29 +42,34 @@ from app.main import create_app
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def prepare_test_database() -> AsyncGenerator[None, None]:
     get_settings.cache_clear()
-    engine = get_engine()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    api_dir = Path(__file__).resolve().parent.parent
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=api_dir,
+        check=True,
+    )
+    get_engine()
     await init_redis()
     yield
     await close_redis()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
     await close_database()
 
 
 @pytest_asyncio.fixture(autouse=True)
 async def clean_tables() -> AsyncGenerator[None, None]:
     yield
-    engine = get_engine()
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "TRUNCATE TABLE audit_logs, refresh_tokens, "
-                "organization_memberships, organizations, users RESTART IDENTITY CASCADE"
+    settings = get_settings()
+    admin_engine = create_async_engine(settings.effective_migration_database_url)
+    try:
+        async with admin_engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "TRUNCATE TABLE gps_devices, audit_logs, refresh_tokens, "
+                    "organization_memberships, organizations, users RESTART IDENTITY CASCADE"
+                )
             )
-        )
+    finally:
+        await admin_engine.dispose()
 
 
 @pytest_asyncio.fixture

@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import AuthenticationError, AuthorizationError, NotFoundError
 from app.core.permissions import Permission, resolve_permissions
+from app.core.rls import set_rls_context
 from app.core.security import decode_access_token
 from app.models.enums import AccountStatus, MembershipStatus, OrganizationRole, OrganizationStatus
 from app.models.membership import OrganizationMembership
@@ -86,6 +87,12 @@ async def get_tenant_context(
             organization_id=organization_id,
             user_id=current_user.id,
         )
+        await set_rls_context(
+            db,
+            organization_id=organization.id,
+            user_id=current_user.id,
+            is_platform_super_admin=True,
+        )
         return TenantContext(
             user=current_user,
             organization=organization,
@@ -111,6 +118,12 @@ async def get_tenant_context(
             code="organization_inactive",
         )
 
+    await set_rls_context(
+        db,
+        organization_id=organization.id,
+        user_id=current_user.id,
+        is_platform_super_admin=False,
+    )
     return TenantContext(
         user=current_user,
         organization=organization,

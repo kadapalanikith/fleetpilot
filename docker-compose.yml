@@ -11,6 +11,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - fleetpilot_postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fleetpilot} -d ${POSTGRES_DB:-fleetpilot}"]
       interval: 5s
@@ -32,6 +33,34 @@ services:
       timeout: 3s
       retries: 10
 
+  traccar:
+    image: traccar/traccar:6-alpine
+    container_name: fleetpilot-traccar
+    restart: unless-stopped
+    environment:
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: org.postgresql.Driver
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${TRACCAR_DB_NAME:-traccar}
+      DATABASE_USER: ${TRACCAR_DB_USER:-traccar}
+      DATABASE_PASSWORD: ${TRACCAR_DB_PASSWORD:-traccar_dev_password}
+    ports:
+      # Restrict admin/API port to localhost only; clients must go through FleetPilot API
+      - "127.0.0.1:${TRACCAR_HTTP_PORT:-8082}:8082"
+      # OsmAnd GPS ingestion port (and additional hardware protocols can be mapped as needed)
+      - "${TRACCAR_OSMAND_PORT:-5055}:5055"
+    volumes:
+      - ./infrastructure/traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
+      - fleetpilot_traccar_logs:/opt/traccar/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/api/server >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
   api:
     build:
       context: ./backend/api
@@ -42,7 +71,8 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_DEBUG: ${APP_DEBUG:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-fleetpilot}:${POSTGRES_PASSWORD:-fleetpilot_dev_password}@postgres:5432/${POSTGRES_DB:-fleetpilot}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_APP_USER:-fleetpilot_app}:${POSTGRES_APP_PASSWORD:-fleetpilot_app_dev_password}@postgres:5432/${POSTGRES_DB:-fleetpilot}
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-fleetpilot}:${POSTGRES_PASSWORD:-fleetpilot_dev_password}@postgres:5432/${POSTGRES_DB:-fleetpilot}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace-with-a-strong-random-64-char-secret-in-production-dev-only}
@@ -52,12 +82,19 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      TRACCAR_BASE_URL: http://traccar:8082
+      TRACCAR_API_EMAIL: ${TRACCAR_API_EMAIL:-admin@fleetpilot.local}
+      TRACCAR_API_PASSWORD: ${TRACCAR_API_PASSWORD:-FleetPilotTraccar2026!}
+      TRACCAR_SYNC_ENABLED: ${TRACCAR_SYNC_ENABLED:-true}
+      TRACCAR_WS_ENABLED: ${TRACCAR_WS_ENABLED:-true}
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      traccar:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
@@ -99,3 +136,4 @@ services:
 volumes:
   fleetpilot_postgres_data:
   fleetpilot_redis_data:
+  fleetpilot_traccar_logs:

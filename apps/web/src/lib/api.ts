@@ -1,14 +1,26 @@
 import type {
+  AlertItem,
   ApiErrorResponse,
   AuthTokenResponse,
   CurrentUserResponse,
+  Driver,
+  FleetOverview,
+  FuelType,
+  Geofence,
+  GeofenceGeometryType,
+  GpsDevice,
+  LiveVehicleStatus,
   Organization,
   OrganizationMember,
   OrganizationRole,
   OrganizationSummary,
+  Trip,
+  TripDetail,
+  Vehicle,
+  VehicleType,
 } from "@fleetpilot/shared";
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
 
 export class ApiError extends Error {
@@ -140,5 +152,169 @@ export const api = {
         body: JSON.stringify(payload),
       }
     );
+  },
+
+  getFleetOverview(orgId: string) {
+    return request<FleetOverview>(`/api/v1/organizations/${orgId}/fleet/overview`);
+  },
+
+  listVehicles(orgId: string, search?: string) {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+    return request<Vehicle[]>(`/api/v1/organizations/${orgId}/vehicles${qs}`);
+  },
+
+  createVehicle(
+    orgId: string,
+    payload: {
+      registration_number: string;
+      name: string;
+      vehicle_type: VehicleType;
+      manufacturer?: string;
+      model?: string;
+      manufacturing_year?: number;
+      fuel_type: FuelType;
+    }
+  ) {
+    return request<Vehicle>(`/api/v1/organizations/${orgId}/vehicles`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  archiveVehicle(orgId: string, vehicleId: string) {
+    return request<Vehicle>(`/api/v1/organizations/${orgId}/vehicles/${vehicleId}`, {
+      method: "DELETE",
+    });
+  },
+
+  listDrivers(orgId: string) {
+    return request<Driver[]>(`/api/v1/organizations/${orgId}/drivers`);
+  },
+
+  createDriver(
+    orgId: string,
+    payload: {
+      full_name: string;
+      phone_number?: string;
+      email?: string;
+      licence_number?: string;
+      licence_expiry_date?: string;
+    }
+  ) {
+    return request<Driver>(`/api/v1/organizations/${orgId}/drivers`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  assignDriverVehicle(orgId: string, driverId: string, vehicleId: string | null) {
+    return request<Driver>(`/api/v1/organizations/${orgId}/drivers/${driverId}/assign-vehicle`, {
+      method: "POST",
+      body: JSON.stringify({ vehicle_id: vehicleId }),
+    });
+  },
+
+  archiveDriver(orgId: string, driverId: string) {
+    return request<Driver>(`/api/v1/organizations/${orgId}/drivers/${driverId}`, {
+      method: "DELETE",
+    });
+  },
+
+  listDevices(orgId: string) {
+    return request<GpsDevice[]>(`/api/v1/organizations/${orgId}/devices`);
+  },
+
+  registerDevice(orgId: string, payload: { name: string; unique_id: string; protocol?: string }) {
+    return request<GpsDevice>(`/api/v1/organizations/${orgId}/devices`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  syncDevice(orgId: string, deviceId: string) {
+    return request<GpsDevice>(`/api/v1/organizations/${orgId}/devices/${deviceId}/sync`, {
+      method: "POST",
+    });
+  },
+
+  assignDeviceVehicle(orgId: string, deviceId: string, vehicleId: string | null) {
+    return request<GpsDevice>(
+      `/api/v1/organizations/${orgId}/devices/${deviceId}/assign-vehicle`,
+      {
+        method: "POST",
+        body: JSON.stringify({ vehicle_id: vehicleId }),
+      }
+    );
+  },
+
+  getLiveTracking(orgId: string) {
+    return request<LiveVehicleStatus[]>(`/api/v1/organizations/${orgId}/tracking/live`);
+  },
+
+  listTrips(orgId: string, vehicleId?: string) {
+    const qs = vehicleId ? `?vehicle_id=${encodeURIComponent(vehicleId)}` : "";
+    return request<Trip[]>(`/api/v1/organizations/${orgId}/trips${qs}`);
+  },
+
+  detectTrips(orgId: string, payload: { vehicle_id: string; from_time: string; to_time: string }) {
+    return request<Trip[]>(`/api/v1/organizations/${orgId}/trips/detect`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getTripDetail(orgId: string, tripId: string) {
+    return request<TripDetail>(`/api/v1/organizations/${orgId}/trips/${tripId}`);
+  },
+
+  listGeofences(orgId: string) {
+    return request<Geofence[]>(`/api/v1/organizations/${orgId}/geofences`);
+  },
+
+  createGeofence(
+    orgId: string,
+    payload: {
+      name: string;
+      geometry_type: GeofenceGeometryType;
+      center_lat?: number;
+      center_lon?: number;
+      radius_m?: number;
+      polygon_coordinates?: number[][];
+    }
+  ) {
+    return request<Geofence>(`/api/v1/organizations/${orgId}/geofences`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  assignGeofenceVehicles(orgId: string, geofenceId: string, vehicleIds: string[]) {
+    return request<Geofence>(`/api/v1/organizations/${orgId}/geofences/${geofenceId}/vehicles`, {
+      method: "POST",
+      body: JSON.stringify({ vehicle_ids: vehicleIds }),
+    });
+  },
+
+  archiveGeofence(orgId: string, geofenceId: string) {
+    return request<Geofence>(`/api/v1/organizations/${orgId}/geofences/${geofenceId}`, {
+      method: "DELETE",
+    });
+  },
+
+  listAlerts(orgId: string, status?: string) {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+    return request<AlertItem[]>(`/api/v1/organizations/${orgId}/alerts${qs}`);
+  },
+
+  acknowledgeAlert(orgId: string, alertId: string) {
+    return request<AlertItem>(`/api/v1/organizations/${orgId}/alerts/${alertId}/acknowledge`, {
+      method: "POST",
+    });
+  },
+
+  resolveAlert(orgId: string, alertId: string) {
+    return request<AlertItem>(`/api/v1/organizations/${orgId}/alerts/${alertId}/resolve`, {
+      method: "POST",
+    });
   },
 };

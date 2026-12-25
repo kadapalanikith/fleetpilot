@@ -1,29 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Building2, LogOut, Plus, Shield, Users } from "lucide-react";
+import { Shield, Users } from "lucide-react";
 import {
   ORGANIZATION_ROLES,
   ROLE_LABELS,
+  type FleetOverview,
   type Organization,
   type OrganizationMember,
   type OrganizationRole,
 } from "@fleetpilot/shared";
+import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
-import { BrandMark } from "@/components/ui/BrandMark";
 import { api, ApiError } from "@/lib/api";
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const { user, organizations, activeOrg, loading, setActiveOrgId, logout } = useAuth();
+  const { user, activeOrg } = useAuth();
 
+  const [overview, setOverview] = useState<FleetOverview | null>(null);
   const [orgDetail, setOrgDetail] = useState<Organization | null>(null);
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [membersError, setMembersError] = useState<string | null>(null);
-  const [fetchingOrg, setFetchingOrg] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrganizationRole>("fleet_manager");
@@ -32,43 +31,34 @@ export default function DashboardPage() {
   );
   const [inviting, setInviting] = useState(false);
 
-  useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/login");
-    } else if (!loading && user && organizations.length === 0) {
-      router.replace("/onboarding");
-    }
-  }, [loading, user, organizations.length, router]);
-
-  const loadOrganizationData = useCallback(async (orgId: string) => {
-    setFetchingOrg(true);
+  const loadData = useCallback(async (orgId: string) => {
+    setLoadingData(true);
     setMembersError(null);
     try {
-      const detail = await api.getOrganization(orgId);
+      const [detail, fleetStats] = await Promise.all([
+        api.getOrganization(orgId),
+        api.getFleetOverview(orgId),
+      ]);
       setOrgDetail(detail);
+      setOverview(fleetStats);
       try {
-        const list = await api.listOrganizationMembers(orgId);
-        setMembers(list);
+        setMembers(await api.listOrganizationMembers(orgId));
       } catch (err) {
         setMembers([]);
-        if (err instanceof ApiError && err.status === 403) {
-          setMembersError("Your role does not include permission to view organization members.");
-        } else if (err instanceof ApiError) {
-          setMembersError(err.message);
-        } else {
-          setMembersError("Could not load organization members.");
-        }
+        setMembersError(
+          err instanceof ApiError && err.status === 403
+            ? "Your role does not include permission to view organization members."
+            : "Could not load organization members."
+        );
       }
     } finally {
-      setFetchingOrg(false);
+      setLoadingData(false);
     }
   }, []);
 
   useEffect(() => {
-    if (activeOrg) {
-      void loadOrganizationData(activeOrg.id);
-    }
-  }, [activeOrg, loadOrganizationData]);
+    if (activeOrg) void loadData(activeOrg.id);
+  }, [activeOrg, loadData]);
 
   async function handleAddMember(e: FormEvent) {
     e.preventDefault();
@@ -76,13 +66,10 @@ export default function DashboardPage() {
     setInviteMessage(null);
     setInviting(true);
     try {
-      await api.addOrganizationMember(activeOrg.id, {
-        email: inviteEmail,
-        role: inviteRole,
-      });
+      await api.addOrganizationMember(activeOrg.id, { email: inviteEmail, role: inviteRole });
       setInviteEmail("");
       setInviteMessage({ type: "ok", text: "Member added to organization." });
-      await loadOrganizationData(activeOrg.id);
+      await loadData(activeOrg.id);
     } catch (err) {
       setInviteMessage({
         type: "err",
@@ -93,110 +80,49 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleLogout() {
-    await logout();
-    router.push("/login");
-  }
-
-  if (loading || !user || !activeOrg) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
-        Loading FleetPilot workspace...
-      </div>
-    );
-  }
-
-  const canManageMembers = activeOrg.role === "org_admin" || user.is_platform_super_admin;
+  const canManageMembers =
+    activeOrg?.role === "org_admin" || Boolean(user?.is_platform_super_admin);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <BrandMark href="/dashboard" />
-            <div className="hidden sm:flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-slate-400" />
-              <select
-                aria-label="Select organization"
-                value={activeOrg.id}
-                onChange={(e) => setActiveOrgId(e.target.value)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-800 focus:border-blue-600 focus:outline-none"
-              >
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name} ({ROLE_LABELS[org.role]})
-                  </option>
-                ))}
-              </select>
-              <Link
-                href="/onboarding"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                New org
-              </Link>
-            </div>
+    <AppShell>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900">
+              {orgDetail?.name || activeOrg?.name}
+            </h1>
+            <p className="text-sm text-slate-500">
+              Fleet operations overview · slug: <span className="font-mono">{activeOrg?.slug}</span>
+            </p>
           </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden md:block text-right">
-              <p className="text-sm font-medium text-slate-900">{user.full_name}</p>
-              <p className="text-xs text-slate-500">{user.email}</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl w-full flex-1 px-4 sm:px-6 py-8 space-y-6">
-        <div className="sm:hidden flex items-center gap-2">
-          <select
-            aria-label="Select organization"
-            value={activeOrg.id}
-            onChange={(e) => setActiveOrgId(e.target.value)}
-            className="flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium text-slate-800"
-          >
-            {organizations.map((org) => (
-              <option key={org.id} value={org.id}>
-                {org.name}
-              </option>
-            ))}
-          </select>
-          <Link
-            href="/onboarding"
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
-          >
-            + New
-          </Link>
-        </div>
-
-        <section className="rounded-lg border border-slate-200 bg-white p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Active Organization
-              </p>
-              <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-                {orgDetail?.name || activeOrg.name}
-              </h1>
-              <p className="mt-1 text-sm text-slate-500 font-mono">
-                slug: {orgDetail?.slug || activeOrg.slug}
-              </p>
-            </div>
+          {activeOrg && (
             <div className="flex items-center gap-2">
               <Badge variant="blue">{ROLE_LABELS[activeOrg.role]}</Badge>
               <Badge variant="green">{orgDetail?.status || activeOrg.status}</Badge>
             </div>
-          </div>
+          )}
+        </div>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-3 border-t border-slate-100 pt-5">
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { label: "Total Vehicles", value: overview?.total_vehicles ?? "—" },
+            { label: "Active Vehicles", value: overview?.active_vehicles ?? "—" },
+            { label: "Recent GPS (15m)", value: overview?.vehicles_with_recent_gps ?? "—" },
+            { label: "Total Drivers", value: overview?.total_drivers ?? "—" },
+            {
+              label: "Synced Devices",
+              value: overview ? `${overview.synced_devices}/${overview.total_devices}` : "—",
+            },
+          ].map((stat) => (
+            <div key={stat.label} className="rounded-lg border border-slate-200 bg-white p-4">
+              <p className="text-xs font-medium text-slate-500">{stat.label}</p>
+              <p className="mt-1.5 text-2xl font-semibold text-slate-900">{stat.value}</p>
+            </div>
+          ))}
+        </section>
+
+        <section className="rounded-lg border border-slate-200 bg-white p-6">
+          <div className="grid gap-4 md:grid-cols-3">
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">Contact email</p>
               <p className="mt-1 text-sm text-slate-900 break-all">
@@ -209,7 +135,7 @@ export default function DashboardPage() {
             </div>
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">Tenant ID</p>
-              <p className="mt-1 text-xs font-mono text-slate-700 break-all">{activeOrg.id}</p>
+              <p className="mt-1 text-xs font-mono text-slate-700 break-all">{activeOrg?.id}</p>
             </div>
           </div>
         </section>
@@ -221,7 +147,7 @@ export default function DashboardPage() {
               <h2 className="text-base font-semibold text-slate-900">Organization Members</h2>
             </div>
             <span className="text-xs text-slate-500">
-              {fetchingOrg ? "Refreshing..." : `${members.length} member(s)`}
+              {loadingData ? "Refreshing..." : `${members.length} member(s)`}
             </span>
           </div>
 
@@ -306,7 +232,7 @@ export default function DashboardPage() {
             </p>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

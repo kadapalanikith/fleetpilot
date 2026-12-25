@@ -12,6 +12,7 @@
   "dependencies": {
     "@fleetpilot/shared": "workspace:*",
     "lucide-react": "^0.475.0",
+    "maplibre-gl": "^5.24.2",
     "next": "^15.2.4",
     "react": "19.0.0",
     "react-dom": "19.0.0"

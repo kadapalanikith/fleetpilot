@@ -21,7 +21,11 @@ class AppError(Exception):
 
 
 class AuthenticationError(AppError):
-    def __init__(self, message: str = "Authentication required", code: str = "unauthorized") -> None:
+    def __init__(
+        self,
+        message: str = "Authentication required",
+        code: str = "unauthorized",
+    ) -> None:
         super().__init__(message=message, code=code, status_code=status.HTTP_401_UNAUTHORIZED)
 
 
@@ -58,7 +62,10 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(status_code=exc.status_code, content=body)
 
     @app.exception_handler(RequestValidationError)
-    async def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def handle_validation_error(
+        _request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
         errors = [
             {
                 "field": ".".join(str(part) for part in err.get("loc", ())),
@@ -67,7 +74,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             for err in exc.errors()
         ]
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={
                 "error": {
                     "code": "validation_error",

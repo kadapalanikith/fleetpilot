@@ -34,3 +34,34 @@ class DeviceSyncStatus(StrEnum):
     PENDING = "pending"
     SYNCED = "synced"
     FAILED = "failed"
+
+
+class VehicleStatus(StrEnum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+    MAINTENANCE = "maintenance"
+    ARCHIVED = "archived"
+
+
+class VehicleType(StrEnum):
+    TRUCK = "truck"
+    VAN = "van"
+    CAR = "car"
+    BUS = "bus"
+    MOTORCYCLE = "motorcycle"
+    OTHER = "other"
+
+
+class FuelType(StrEnum):
+    DIESEL = "diesel"
+    PETROL = "petrol"
+    ELECTRIC = "electric"
+    HYBRID = "hybrid"
+    CNG = "cng"
+    OTHER = "other"
+
+
+class DriverEmploymentStatus(StrEnum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+    ARCHIVED = "archived"

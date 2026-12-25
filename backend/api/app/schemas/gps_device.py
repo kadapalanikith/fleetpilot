@@ -26,6 +26,10 @@ class GpsDeviceUpdateRequest(BaseModel):
     status: DeviceStatus | None = None
 
 
+class GpsDeviceAssignVehicleRequest(BaseModel):
+    vehicle_id: uuid.UUID | None = None
+
+
 class GpsDeviceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -40,5 +44,6 @@ class GpsDeviceResponse(BaseModel):
     last_sync_error: str | None
     last_synced_at: datetime | None
     last_communication_at: datetime | None
+    vehicle_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime

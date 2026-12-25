@@ -8,6 +8,7 @@ from app.integrations.traccar.service import TraccarSyncService
 from app.models.enums import DeviceStatus
 from app.models.user import User
 from app.repositories.gps_device_repo import GpsDeviceRepository
+from app.repositories.vehicle_repo import VehicleRepository
 from app.schemas.gps_device import (
     GpsDeviceCreateRequest,
     GpsDeviceResponse,
@@ -45,7 +46,6 @@ class GpsDeviceService:
             )
         except IntegrityError as exc:
             await self._db.rollback()
-            # Global unique_id constraint prevents cross-tenant hijacking of hardware IMEIs
             raise ConflictError(
                 "A GPS device with this unique identifier is already registered",
                 code="device_unique_id_exists",
@@ -157,6 +157,47 @@ class GpsDeviceService:
                 "traccar_device_id": device.traccar_device_id,
                 "sync_status": device.sync_status.value,
             },
+            ip_address=ip_address,
+        )
+        await self._db.flush()
+        await self._db.refresh(device)
+        response = GpsDeviceResponse.model_validate(device)
+        await self._db.commit()
+        return response
+
+    async def assign_vehicle(
+        self,
+        *,
+        organization_id: uuid.UUID,
+        device_id: uuid.UUID,
+        vehicle_id: uuid.UUID | None,
+        actor: User,
+        ip_address: str | None = None,
+    ) -> GpsDeviceResponse:
+        device = await self._repo.get_by_id(organization_id=organization_id, device_id=device_id)
+        if device is None:
+            raise NotFoundError("GPS device not found", code="device_not_found")
+
+        if vehicle_id is not None:
+            vehicle_repo = VehicleRepository(self._db)
+            vehicle = await vehicle_repo.get_by_id(
+                organization_id=organization_id,
+                vehicle_id=vehicle_id,
+            )
+            if vehicle is None:
+                raise NotFoundError("Vehicle not found in organization", code="vehicle_not_found")
+            if vehicle.gps_device is not None and vehicle.gps_device.id != device.id:
+                vehicle.gps_device.vehicle_id = None
+                await self._db.flush()
+
+        device.vehicle_id = vehicle_id
+        await self._audit.record(
+            action="device.mapped_to_vehicle" if vehicle_id else "device.unmapped_from_vehicle",
+            resource_type="gps_device",
+            resource_id=str(device.id),
+            organization_id=organization_id,
+            actor_user_id=actor.id,
+            metadata={"vehicle_id": str(vehicle_id) if vehicle_id else None},
             ip_address=ip_address,
         )
         await self._db.flush()

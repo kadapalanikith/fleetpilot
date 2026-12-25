@@ -64,7 +64,7 @@ async def clean_tables() -> AsyncGenerator[None, None]:
         async with admin_engine.begin() as conn:
             await conn.execute(
                 text(
-                    "TRUNCATE TABLE gps_devices, audit_logs, refresh_tokens, "
+                    "TRUNCATE TABLE gps_devices, vehicles, drivers, audit_logs, refresh_tokens, "
                     "organization_memberships, organizations, users RESTART IDENTITY CASCADE"
                 )
             )

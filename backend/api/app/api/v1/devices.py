@@ -9,6 +9,7 @@ from app.core.permissions import Permission
 from app.core.rate_limit import get_client_ip
 from app.models.enums import DeviceStatus
 from app.schemas.gps_device import (
+    GpsDeviceAssignVehicleRequest,
     GpsDeviceCreateRequest,
     GpsDeviceResponse,
     GpsDeviceUpdateRequest,
@@ -113,6 +114,28 @@ async def sync_device(
     return await service.sync_device(
         organization_id=tenant.organization.id,
         device_id=device_id,
+        actor=tenant.user,
+        ip_address=get_client_ip(request),
+    )
+
+
+@router.post(
+    "/{device_id}/assign-vehicle",
+    response_model=GpsDeviceResponse,
+    summary="Map or unmap a GPS device to a vehicle in the same organization",
+)
+async def assign_device_to_vehicle(
+    device_id: uuid.UUID,
+    payload: GpsDeviceAssignVehicleRequest,
+    request: Request,
+    tenant: TenantContext = Depends(require_permission(Permission.DEVICES_MANAGE)),
+    db: AsyncSession = Depends(get_db),
+) -> GpsDeviceResponse:
+    service = GpsDeviceService(db)
+    return await service.assign_vehicle(
+        organization_id=tenant.organization.id,
+        device_id=device_id,
+        vehicle_id=payload.vehicle_id,
         actor=tenant.user,
         ip_address=get_client_ip(request),
     )

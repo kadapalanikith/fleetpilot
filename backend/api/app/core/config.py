@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     position_moving_speed_kmh: float = 3.0
     position_retention_days: int = 90
 
+    trip_min_distance_km: float = 0.1
+    trip_stop_duration_seconds: int = 180
+    trip_max_gap_seconds: int = 900
+    alert_speed_threshold_kmh: float = 110.0
+    alert_cooldown_seconds: int = 300
+    geofence_exit_hysteresis_m: float = 15.0
+
     jwt_secret_key: str = Field(
         default="replace-with-a-strong-random-64-char-secret-in-production-dev-only",
         min_length=32,

@@ -14,7 +14,11 @@ from app.core.redis import close_redis, init_redis
 from app.integrations.traccar.client import TraccarClient
 from app.integrations.traccar.websocket import TraccarWebSocketListener
 from app.middleware.request_context import RequestContextMiddleware
-from app.services.tracking_service import handle_traccar_position_event
+from app.services.geofence_service import evaluate_position_for_geofences_and_alerts
+from app.services.tracking_service import (
+    handle_traccar_position_event,
+    register_post_ingest_hook,
+)
 
 
 @asynccontextmanager
@@ -22,6 +26,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings = get_settings()
     get_engine()
     await init_redis()
+    register_post_ingest_hook(evaluate_position_for_geofences_and_alerts)
 
     traccar_listener: TraccarWebSocketListener | None = None
     if settings.traccar_ws_enabled:

@@ -1,0 +1,21 @@
+{
+  "name": "fleetpilot-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FleetPilot GPS Fleet Management & Intelligence Platform",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @fleetpilot/web dev",
+    "dev:mobile": "pnpm --filter @fleetpilot/mobile start",
+    "build:web": "pnpm --filter @fleetpilot/web build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  }
+}

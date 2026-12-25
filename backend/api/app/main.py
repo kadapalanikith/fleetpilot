@@ -1,0 +1,59 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.health import router as health_router
+from app.api.v1.router import api_v1_router
+from app.core.config import get_settings
+from app.core.database import close_database, get_engine
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import configure_logging
+from app.core.redis import close_redis, init_redis
+from app.middleware.request_context import RequestContextMiddleware
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    get_engine()
+    await init_redis()
+    try:
+        yield
+    finally:
+        await close_redis()
+        await close_database()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    app = FastAPI(
+        title="FleetPilot API",
+        version="0.1.0",
+        description="Multi-tenant GPS Fleet Management & Intelligence Platform API",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    )
+    app.add_middleware(RequestContextMiddleware)
+
+    register_exception_handlers(app)
+
+    app.include_router(health_router)
+    app.include_router(api_v1_router)
+
+    return app
+
+
+app = create_app()

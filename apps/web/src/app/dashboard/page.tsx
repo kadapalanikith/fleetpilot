@@ -196,18 +196,20 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-3 border-t border-slate-100 pt-5">
-            <div>
+          <div className="mt-6 grid gap-4 md:grid-cols-3 border-t border-slate-100 pt-5">
+            <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">Contact email</p>
-              <p className="mt-1 text-sm text-slate-900">{orgDetail?.contact_email || "—"}</p>
+              <p className="mt-1 text-sm text-slate-900 break-all">
+                {orgDetail?.contact_email || "—"}
+              </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">Contact phone</p>
               <p className="mt-1 text-sm text-slate-900">{orgDetail?.contact_phone || "—"}</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">Tenant ID</p>
-              <p className="mt-1 text-xs font-mono text-slate-700">{activeOrg.id}</p>
+              <p className="mt-1 text-xs font-mono text-slate-700 break-all">{activeOrg.id}</p>
             </div>
           </div>
         </section>

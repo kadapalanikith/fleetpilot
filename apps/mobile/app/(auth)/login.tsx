@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,11 +10,34 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
+import { MobileApiError } from "@/services/api";
 import { colors, radius, spacing } from "@/theme/tokens";
 
 export default function LoginScreen() {
+  const router = useRouter();
+  const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleLogin() {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signIn(email.trim(), password);
+      router.replace("/(app)");
+    } catch (err) {
+      setError(
+        err instanceof MobileApiError
+          ? err.message
+          : "Unable to sign in. Check your network and API URL."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -31,6 +54,12 @@ export default function LoginScreen() {
           </View>
           <Text style={styles.title}>Sign in</Text>
           <Text style={styles.subtitle}>Access your fleet organization workspace</Text>
+
+          {error && (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
 
           <Text style={styles.label}>Email</Text>
           <TextInput
@@ -53,8 +82,12 @@ export default function LoginScreen() {
             onChangeText={setPassword}
           />
 
-          <Pressable style={styles.button}>
-            <Text style={styles.buttonText}>Sign in</Text>
+          <Pressable
+            style={[styles.button, submitting && styles.buttonDisabled]}
+            disabled={submitting}
+            onPress={() => void handleLogin()}
+          >
+            <Text style={styles.buttonText}>{submitting ? "Signing in..." : "Sign in"}</Text>
           </Pressable>
 
           <View style={styles.footerRow}>
@@ -91,7 +124,14 @@ const styles = StyleSheet.create({
   badgeText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
   brandName: { fontSize: 18, fontWeight: "700", color: colors.ink },
   title: { fontSize: 22, fontWeight: "700", color: colors.ink },
-  subtitle: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: spacing.lg },
+  subtitle: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: spacing.md },
+  errorBox: {
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.sm,
+    padding: 10,
+    marginBottom: spacing.sm,
+  },
+  errorText: { color: colors.danger, fontSize: 13 },
   label: { fontSize: 13, fontWeight: "600", color: colors.ink, marginBottom: 6, marginTop: spacing.sm },
   input: {
     borderWidth: 1,
@@ -110,6 +150,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: "center",
   },
+  buttonDisabled: { opacity: 0.6 },
   buttonText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
   footerRow: { flexDirection: "row", justifyContent: "center", marginTop: spacing.md },
   footerText: { fontSize: 14, color: colors.muted },

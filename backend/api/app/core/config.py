@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     traccar_ws_reconnect_min_seconds: float = 1.0
     traccar_ws_reconnect_max_seconds: float = 30.0
 
+    position_live_threshold_seconds: int = 120
+    position_delayed_threshold_seconds: int = 900
+    position_stale_threshold_seconds: int = 3600
+    position_moving_speed_kmh: float = 3.0
+    position_retention_days: int = 90
+
     jwt_secret_key: str = Field(
         default="replace-with-a-strong-random-64-char-secret-in-production-dev-only",
         min_length=32,

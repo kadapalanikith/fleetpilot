@@ -15,6 +15,7 @@ from app.models.enums import (
 from app.models.gps_device import GpsDevice
 from app.models.membership import OrganizationMembership
 from app.models.organization import Organization
+from app.models.position import DeviceCurrentPosition, Position
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -22,6 +23,7 @@ from app.models.vehicle import Vehicle
 __all__ = [
     "AccountStatus",
     "AuditLog",
+    "DeviceCurrentPosition",
     "DeviceStatus",
     "DeviceSyncStatus",
     "Driver",
@@ -33,6 +35,7 @@ __all__ = [
     "OrganizationMembership",
     "OrganizationRole",
     "OrganizationStatus",
+    "Position",
     "RefreshToken",
     "User",
     "Vehicle",

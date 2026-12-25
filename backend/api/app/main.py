@@ -14,6 +14,7 @@ from app.core.redis import close_redis, init_redis
 from app.integrations.traccar.client import TraccarClient
 from app.integrations.traccar.websocket import TraccarWebSocketListener
 from app.middleware.request_context import RequestContextMiddleware
+from app.services.tracking_service import handle_traccar_position_event
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         traccar_listener = TraccarWebSocketListener(
             client=TraccarClient(),
             session_factory=get_session_factory(),
+            on_position=handle_traccar_position_event,
         )
         traccar_listener.start()
     app.state.traccar_listener = traccar_listener

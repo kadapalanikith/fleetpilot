@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { FuelType, Vehicle, VehicleType } from "@fleetpilot/shared";
+import type { FuelType, Vehicle, VehicleStatus, VehicleType } from "@fleetpilot/shared";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
@@ -11,6 +11,7 @@ export default function VehiclesPage() {
   const { activeOrg } = useAuth();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,21 +20,25 @@ export default function VehiclesPage() {
   const [vehicleType, setVehicleType] = useState<VehicleType>("truck");
   const [fuelType, setFuelType] = useState<FuelType>("diesel");
   const [manufacturer, setManufacturer] = useState("");
-  const [model, setModel] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editStatus, setEditStatus] = useState<VehicleStatus>("active");
 
   const loadVehicles = useCallback(async () => {
     if (!activeOrg) return;
     setLoading(true);
     setError(null);
     try {
-      setVehicles(await api.listVehicles(activeOrg.id, search || undefined));
+      const list = await api.listVehicles(activeOrg.id, search || undefined);
+      setVehicles(typeFilter ? list.filter((v) => v.vehicle_type === typeFilter) : list);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load vehicles.");
     } finally {
       setLoading(false);
     }
-  }, [activeOrg, search]);
+  }, [activeOrg, search, typeFilter]);
 
   useEffect(() => {
     void loadVehicles();
@@ -51,17 +56,36 @@ export default function VehiclesPage() {
         vehicle_type: vehicleType,
         fuel_type: fuelType,
         manufacturer: manufacturer || undefined,
-        model: model || undefined,
       });
       setReg("");
       setName("");
       setManufacturer("");
-      setModel("");
       await loadVehicles();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create vehicle.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function startEdit(v: Vehicle) {
+    setEditingId(v.id);
+    setEditName(v.name);
+    setEditStatus(v.status);
+  }
+
+  async function handleSaveEdit(vehicleId: string) {
+    if (!activeOrg) return;
+    setError(null);
+    try {
+      await api.updateVehicle(activeOrg.id, vehicleId, {
+        name: editName,
+        status: editStatus,
+      });
+      setEditingId(null);
+      await loadVehicles();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update vehicle.");
     }
   }
 
@@ -77,15 +101,32 @@ export default function VehiclesPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold text-slate-900">Vehicles</h1>
-            <p className="text-sm text-slate-500">Manage fleet vehicles, assignments, and GPS hardware.</p>
+            <p className="text-sm text-slate-500">
+              Manage fleet vehicles, assignments, and GPS hardware.
+            </p>
           </div>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search registration or name..."
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm w-64"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search registration or name..."
+              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm w-60"
+            />
+            <select
+              aria-label="Filter by vehicle type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">All types</option>
+              <option value="truck">Truck</option>
+              <option value="van">Van</option>
+              <option value="car">Car</option>
+              <option value="bus">Bus</option>
+              <option value="motorcycle">Motorcycle</option>
+            </select>
+          </div>
         </div>
 
         {error && (
@@ -113,6 +154,7 @@ export default function VehiclesPage() {
             className="rounded-md border border-slate-300 px-3 py-2 text-sm"
           />
           <select
+            aria-label="Vehicle type"
             value={vehicleType}
             onChange={(e) => setVehicleType(e.target.value as VehicleType)}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm"
@@ -125,6 +167,7 @@ export default function VehiclesPage() {
             <option value="other">Other</option>
           </select>
           <select
+            aria-label="Fuel type"
             value={fuelType}
             onChange={(e) => setFuelType(e.target.value as FuelType)}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm"
@@ -174,25 +217,81 @@ export default function VehiclesPage() {
                     <td className="p-3 font-mono font-medium text-slate-900">
                       {v.registration_number}
                     </td>
-                    <td className="p-3 text-slate-900">{v.name}</td>
+                    <td className="p-3 text-slate-900">
+                      {editingId === v.id ? (
+                        <input
+                          aria-label="Edit vehicle name"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="rounded border border-slate-300 px-2 py-1 text-sm w-44"
+                        />
+                      ) : (
+                        v.name
+                      )}
+                    </td>
                     <td className="p-3 text-slate-600 capitalize">
                       {v.vehicle_type} · {v.fuel_type}
                     </td>
-                    <td className="p-3 text-slate-600">{v.assigned_driver?.full_name || "Unassigned"}</td>
+                    <td className="p-3 text-slate-600">
+                      {v.assigned_driver?.full_name || "Unassigned"}
+                    </td>
                     <td className="p-3 font-mono text-xs text-slate-600">
                       {v.gps_device ? v.gps_device.unique_id : "None"}
                     </td>
                     <td className="p-3">
-                      <Badge variant={v.status === "active" ? "green" : "amber"}>{v.status}</Badge>
+                      {editingId === v.id ? (
+                        <select
+                          aria-label="Edit vehicle status"
+                          value={editStatus}
+                          onChange={(e) => setEditStatus(e.target.value as VehicleStatus)}
+                          className="rounded border border-slate-300 px-2 py-1 text-xs"
+                        >
+                          <option value="active">active</option>
+                          <option value="inactive">inactive</option>
+                          <option value="maintenance">maintenance</option>
+                        </select>
+                      ) : (
+                        <Badge variant={v.status === "active" ? "green" : "amber"}>
+                          {v.status}
+                        </Badge>
+                      )}
                     </td>
-                    <td className="p-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleArchive(v.id)}
-                        className="text-xs font-medium text-red-700 hover:underline cursor-pointer"
-                      >
-                        Archive
-                      </button>
+                    <td className="p-3 text-right space-x-3">
+                      {editingId === v.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveEdit(v.id)}
+                            className="text-xs font-medium text-blue-700 hover:underline cursor-pointer"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="text-xs font-medium text-slate-600 hover:underline cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => startEdit(v)}
+                            className="text-xs font-medium text-blue-700 hover:underline cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleArchive(v.id)}
+                            className="text-xs font-medium text-red-700 hover:underline cursor-pointer"
+                          >
+                            Archive
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}

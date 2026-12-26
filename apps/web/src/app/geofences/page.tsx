@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Geofence, Vehicle } from "@fleetpilot/shared";
+import type { Geofence, GeofenceGeometryType, Vehicle } from "@fleetpilot/shared";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
@@ -14,10 +14,14 @@ export default function GeofencesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [geometryType, setGeometryType] = useState<GeofenceGeometryType>("circle");
   const [name, setName] = useState("");
   const [lat, setLat] = useState("37.7749");
   const [lon, setLon] = useState("-122.4194");
   const [radiusM, setRadiusM] = useState("500");
+  const [polygonText, setPolygonText] = useState(
+    "37.770,-122.425\n37.780,-122.425\n37.780,-122.410\n37.770,-122.410"
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -45,13 +49,26 @@ export default function GeofencesPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await api.createGeofence(activeOrg.id, {
-        name,
-        geometry_type: "circle",
-        center_lat: Number(lat),
-        center_lon: Number(lon),
-        radius_m: Number(radiusM),
-      });
+      if (geometryType === "circle") {
+        await api.createGeofence(activeOrg.id, {
+          name,
+          geometry_type: "circle",
+          center_lat: Number(lat),
+          center_lon: Number(lon),
+          radius_m: Number(radiusM),
+        });
+      } else {
+        const coords = polygonText
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => line.split(",").map((n) => Number(n.trim())));
+        await api.createGeofence(activeOrg.id, {
+          name,
+          geometry_type: "polygon",
+          polygon_coordinates: coords,
+        });
+      }
       setName("");
       await loadAll();
     } catch (err) {
@@ -77,7 +94,7 @@ export default function GeofencesPage() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Geofences</h1>
           <p className="text-sm text-slate-500">
-            Define operational boundaries and assign vehicles for entry/exit monitoring.
+            Define circular or polygon boundaries and assign vehicles for entry/exit monitoring.
           </p>
         </div>
 
@@ -89,49 +106,78 @@ export default function GeofencesPage() {
 
         <form
           onSubmit={handleCreate}
-          className="rounded-lg border border-slate-200 bg-white p-5 grid gap-3 sm:grid-cols-5"
+          className="rounded-lg border border-slate-200 bg-white p-5 space-y-3"
         >
-          <input
-            required
-            placeholder="Geofence name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            required
-            type="number"
-            step="any"
-            placeholder="Center Lat"
-            value={lat}
-            onChange={(e) => setLat(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
-          />
-          <input
-            required
-            type="number"
-            step="any"
-            placeholder="Center Lon"
-            value={lon}
-            onChange={(e) => setLon(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
-          />
-          <input
-            required
-            type="number"
-            min={15}
-            placeholder="Radius (m)"
-            value={radiusM}
-            onChange={(e) => setRadiusM(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
-          >
-            {submitting ? "Creating..." : "Create circle"}
-          </button>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input
+              required
+              placeholder="Geofence name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+            <select
+              aria-label="Geofence geometry type"
+              value={geometryType}
+              onChange={(e) => setGeometryType(e.target.value as GeofenceGeometryType)}
+              className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="circle">Circle</option>
+              <option value="polygon">Polygon</option>
+            </select>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? "Creating..." : `Create ${geometryType}`}
+            </button>
+          </div>
+
+          {geometryType === "circle" ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input
+                required
+                type="number"
+                step="any"
+                placeholder="Center Lat"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+              <input
+                required
+                type="number"
+                step="any"
+                placeholder="Center Lon"
+                value={lon}
+                onChange={(e) => setLon(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+              <input
+                required
+                type="number"
+                min={15}
+                placeholder="Radius (m)"
+                value={radiusM}
+                onChange={(e) => setRadiusM(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Polygon vertices (one `lat,lon` pair per line, minimum 3 points)
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={polygonText}
+                onChange={(e) => setPolygonText(e.target.value)}
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs font-mono"
+              />
+            </div>
+          )}
         </form>
 
         <div className="space-y-3">
@@ -160,7 +206,9 @@ export default function GeofencesPage() {
                     <Badge variant="green">{gf.status}</Badge>
                     <button
                       type="button"
-                      onClick={() => activeOrg && void api.archiveGeofence(activeOrg.id, gf.id).then(loadAll)}
+                      onClick={() =>
+                        activeOrg && void api.archiveGeofence(activeOrg.id, gf.id).then(loadAll)
+                      }
                       className="text-xs font-medium text-red-700 hover:underline cursor-pointer"
                     >
                       Archive

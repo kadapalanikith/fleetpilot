@@ -181,6 +181,23 @@ export const api = {
     });
   },
 
+  updateVehicle(
+    orgId: string,
+    vehicleId: string,
+    payload: {
+      name?: string;
+      registration_number?: string;
+      vehicle_type?: VehicleType;
+      fuel_type?: FuelType;
+      status?: "active" | "inactive" | "maintenance" | "archived";
+    }
+  ) {
+    return request<Vehicle>(`/api/v1/organizations/${orgId}/vehicles/${vehicleId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
   archiveVehicle(orgId: string, vehicleId: string) {
     return request<Vehicle>(`/api/v1/organizations/${orgId}/vehicles/${vehicleId}`, {
       method: "DELETE",
